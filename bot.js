@@ -1,8 +1,10 @@
 'use strict';
 
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const CONTACT_URL = 'https://t.me/hamama1283';
-const IMAGE_URL = process.env.WELCOME_IMAGE_URL?.trim() ||
-  'https://raw.githubusercontent.com/drewproject64-tech/hamama/main/welcome.jpg';
+const IMAGE = process.env.WELCOME_IMAGE_URL?.trim() ||
+  new Blob([readFileSync(join(__dirname, 'welcome.jpg'))], { type: 'image/jpeg' });
 
 const WELCOME = `אם הגעתם לכאן תהיו בטוחים שהגעתם לתחנה האחרונה שלכם לעולמי עולמים ❤️‍🔥
 
@@ -23,10 +25,19 @@ const KEYBOARD = {
 };
 
 async function telegram(method, payload) {
+  const options = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) };
+  if (payload.photo instanceof Blob) {
+    const form = new FormData();
+    form.set('photo', payload.photo, 'welcome.jpg');
+    form.set('chat_id', String(payload.chat_id));
+    form.set('caption', payload.caption);
+    form.set('reply_markup', JSON.stringify(payload.reply_markup));
+    delete options.headers; // fetch supplies the multipart boundary
+    options.body = form;
+  }
   const response = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN.trim()}/${method}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    ...options,
     signal: AbortSignal.timeout(45000),
   });
   const data = await response.json();
@@ -39,16 +50,35 @@ async function telegram(method, payload) {
   return data.result;
 }
 
-async function handleUpdate(update, api = telegram, imageUrl = IMAGE_URL) {
+async function handleUpdate(update, api = telegram, photo = IMAGE) {
   const message = update.message;
   if (message?.chat?.type !== 'private' || !/^\/start(?:@\w+)?(?:\s|$)/i.test(message.text)) return;
-  const common = { chat_id: message.chat.id, reply_markup: KEYBOARD };
+  const chat_id = message.chat.id;
+  // Telegram accepts only one reply_markup per message. Clear the old game
+  // keyboard separately so the welcome can keep its inline contact button.
+  const temporary = await api('sendMessage', {
+    chat_id, text: '👋', disable_notification: true, reply_markup: { remove_keyboard: true },
+  });
   try {
-    await api('sendPhoto', { ...common, photo: imageUrl, caption: WELCOME });
+    await sendWelcome(api, chat_id, photo);
+  } finally {
+    try {
+      await api('deleteMessage', { chat_id, message_id: temporary.message_id });
+    } catch (error) {
+      // Never resend a delivered welcome because cleanup failed.
+      console.warn('Could not delete temporary greeting.', error.code);
+    }
+  }
+}
+
+async function sendWelcome(api, chat_id, photo) {
+  const common = { chat_id, reply_markup: KEYBOARD };
+  try {
+    await api('sendPhoto', { ...common, photo, caption: WELCOME });
   } catch (error) {
     // Only retry as text after a definite rejection to avoid duplicate greetings.
     if (error.code !== 400) throw error;
-    console.warn('Photo rejected. Check WELCOME_IMAGE_URL. Sending text instead.');
+    console.warn('Photo rejected. Sending text instead.');
     await api('sendMessage', {
       ...common, text: WELCOME, link_preview_options: { is_disabled: true },
     });

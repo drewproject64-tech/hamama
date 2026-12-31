@@ -2,13 +2,11 @@
 
 In a private chat, send `/start` to receive a photo with a Hebrew caption and one contact button. All three links and the button open [@hamama1283](https://t.me/hamama1283). The bot leaves the Telegram profile unchanged.
 
-## Add the photo
+## Keyboard and photo
 
-1. Save a JPEG as `welcome.jpg`.
-2. [Upload it to the root of main](https://github.com/drewproject64-tech/hamama/upload/main) and commit it. This repository is public.
-3. Open the [direct image link](https://raw.githubusercontent.com/drewproject64-tech/hamama/main/welcome.jpg) to check that the photo loads. Send `/start` again.
+On each private `/start`, a silent 👋 clears any previous game keyboard. The bot then sends the welcome with its inline button and deletes the temporary greeting. If the old keyboard is still visible after updating, send `/start` once in that chat.
 
-To use a different photo, set `WELCOME_IMAGE_URL` to a public HTTPS URL that opens the image itself. Restart the worker after changing this setting. If Telegram rejects the photo, the bot sends the same message and button as text.
+The bot uploads the bundled [welcome.jpg](./welcome.jpg) directly to Telegram. To change it, replace that file and restart the worker. An existing `WELCOME_IMAGE_URL` setting takes precedence. Leave it unset to use the bundled image. If Telegram rejects the photo, the text and button still appear.
 
 ## Run
 
