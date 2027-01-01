@@ -2,6 +2,12 @@
 
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { createHandler } = require('./modes');
+const { games } = require('./games');
+const COMMANDS = Object.entries({
+  start: 'התחלה', games: 'תפריט המשחקים', welcome: 'הודעת הפתיחה', ...games,
+  help: 'הוראות המשחק', stop: 'סיום המשחק', privacy: 'פרטיות ושמירת נתונים',
+}).map(([command, description]) => ({ command, description }));
 const CONTACT_URL = 'https://t.me/hamama1283';
 const IMAGE = process.env.WELCOME_IMAGE_URL?.trim() ||
   new Blob([readFileSync(join(__dirname, 'welcome.jpg'))], { type: 'image/jpeg' });
@@ -18,7 +24,9 @@ ${CONTACT_URL}
 
 ${CONTACT_URL}
 
-${CONTACT_URL}`;
+${CONTACT_URL}
+
+לתפריט המשחקים הקלידו ״משחקים״.`;
 
 const KEYBOARD = {
   inline_keyboard: [[{ text: 'להזמנות ומענה לחצו כאן 👇', url: CONTACT_URL }]],
@@ -50,9 +58,7 @@ async function telegram(method, payload) {
   return data.result;
 }
 
-async function handleUpdate(update, api = telegram, photo = IMAGE) {
-  const message = update.message;
-  if (message?.chat?.type !== 'private' || !/^\/start(?:@\w+)?(?:\s|$)/i.test(message.text)) return;
+async function showWelcome(message, api = telegram, photo = IMAGE) {
   const chat_id = message.chat.id;
   // Telegram accepts only one reply_markup per message. Clear the old game
   // keyboard separately so the welcome can keep its inline contact button.
@@ -85,21 +91,34 @@ async function sendWelcome(api, chat_id, photo) {
   }
 }
 
+function makeBot(options = {}) {
+  const handle = createHandler({ ...options, welcome: showWelcome });
+  return (update, api = telegram, photo = IMAGE) => handle(update, api, photo);
+}
+
+const handleUpdate = makeBot();
+
 async function run(api = telegram) {
+  const handle = makeBot({ modeFile: process.env.MODE_FILE?.trim() || '.data/mode' });
   if (!process.env.BOT_TOKEN?.trim()) throw new Error('Set BOT_TOKEN before starting.');
+  try {
+    await api('setMyCommands', { commands: COMMANDS });
+  } catch (error) {
+    console.warn('Could not refresh the Hebrew command menu.', error.code);
+  }
   let offset = 0;
   let backoff = 1;
   console.log('Listening for /start in private chats.');
   while (true) {
     try {
-      const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] });
+      const updates = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query'] });
       for (const update of updates) {
         try {
-          await handleUpdate(update, api);
+          await handle(update, api);
         } catch (error) {
           // A blocked chat or invalid message must not hold up later updates.
           if (![400, 403].includes(error.code)) throw error;
-          console.warn('Skipping undeliverable welcome.', error.code);
+          console.warn('Skipping undeliverable response.', error.code);
         }
         offset = update.update_id + 1;
       }
@@ -122,4 +141,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handleUpdate, run };
+module.exports = { handleUpdate, makeBot, run };

@@ -22,7 +22,7 @@ test('sends one picture with the Hebrew caption and one button for all three lin
   assert.equal(body.photo, 'https://example.org/photo.png');
   assert.ok(body.caption.startsWith('אם הגעתם לכאן'));
   assert.ok(body.caption.includes('5G מתנה בקנייה ראשונית'));
-  assert.ok(body.caption.endsWith([url, url, url].join('\n\n')));
+  assert.ok(body.caption.includes([url, url, url].join('\n\n')));
   assert.equal(body.reply_markup.inline_keyboard.flat().length, 1);
   assert.equal(body.reply_markup.inline_keyboard[0][0].url, url);
 });
@@ -56,6 +56,13 @@ test('polling advances past a blocked user and delivers the next greeting', asyn
   });
   const calls = [];
   await assert.rejects(run(async (method, body) => {
+    if (method === 'setMyCommands') {
+      calls.push([method, body.commands.every(item => /^[א-ת ]+$/.test(item.description) && item.command !== 'admin')]);
+      return true;
+    }
+    if (method === 'getUpdates' && !body.allowed_updates.includes('callback_query')) {
+      throw Object.assign(new Error(), { code: 409 });
+    }
     calls.push([method, body.offset ?? body.chat_id]);
     if (method === 'getUpdates') {
       if (body.offset) throw Object.assign(new Error(), { code: 409 });
@@ -64,7 +71,7 @@ test('polling advances past a blocked user and delivers the next greeting', asyn
     if (body.chat_id === 42) throw Object.assign(new Error(), { code: 403 });
     return { message_id: 1000 };
   }), /another running worker/);
-  assert.deepEqual(calls, [['getUpdates', 0], ['sendMessage', 42], ['sendMessage', 43], ['sendPhoto', 43], ['deleteMessage', 43], ['getUpdates', 102]]);
+  assert.deepEqual(calls, [['setMyCommands', true], ['getUpdates', 0], ['sendMessage', 42], ['sendMessage', 43], ['sendPhoto', 43], ['deleteMessage', 43], ['getUpdates', 102]]);
 });
 
 test('uploads the bundled JPEG with caption and contact button in the same request', async t => {

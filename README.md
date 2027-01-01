@@ -1,18 +1,37 @@
-# Hamama
+# חממה 1283
 
-In a private chat, send `/start` to receive a photo with a Hebrew caption and one contact button. All three links and the button open [@hamama1283](https://t.me/hamama1283). The bot leaves the Telegram profile unchanged.
+הבוט פועל בשיחות פרטיות. כל המשתמשים מקבלים אותו מסך פתיחה כשהם שולחים `/start` או מקלידים ״התחלה״. במצב הראשוני מוצגת הודעת הפתיחה עם תמונה וכפתור ליצירת קשר. אפשר לגשת לשני המסכים בכל עת בלי לשנות את ברירת המחדל של הבוט.
 
-## Keyboard and photo
+## ניהול
 
-On each private `/start`, a silent 👋 clears any previous game keyboard. The bot then sends the welcome with its inline button and deletes the temporary greeting. If the old keyboard is still visible after updating, send `/start` once in that chat.
+רק המנהל שהוגדר בקוד יכול לשלוח `/admin` או ״ניהול״ בשיחה פרטית ולקבל את לוח הניהול. הבוט מאמת את זהות המנהל גם בכל לחיצה.
 
-The bot uploads the bundled [welcome.jpg](./welcome.jpg) directly to Telegram. To change it, replace that file and restart the worker. An existing `WELCOME_IMAGE_URL` setting takes precedence. Leave it unset to use the bundled image. If Telegram rejects the photo, the text and button still appear.
+- **חזרה למשחקים** מציגה את תפריט שלושת המשחקים בפתיחה הבאה.
+- **מעבר להודעת הפתיחה** מציגה את [התמונה](./welcome.jpg) עם הכיתוב וכפתור הקשר בפתיחה הבאה. הודעה שקטה וזמנית מסירה את מקלדת המשחקים ונמחקת לאחר מכן.
 
-## Run
+השינוי אינו שולח הודעות למשתמשים ואינו עורך הודעות קודמות. כדי לבדוק את התוצאה שלחו `/start`. שינוי ברירת המחדל אינו עוצר משחקים פעילים.
 
-Use Node.js 22 or newer. No external packages are required.
+## משחקים ופקודות
 
-- Set `BOT_TOKEN` as a private environment variable on the host using the token from [BotFather](https://t.me/BotFather). Keep it out of GitHub and logs.
-- Start one worker with `npm start`. The bot uses long polling, so disable any existing webhook or competing worker for this token first.
-- On Render, use a Node background worker with build command `npm install` and start command `npm start`.
-- Run `npm test` for offline tests. These use a simulated Telegram API.
+| טקסט בעברית | פקודה | פעולה |
+| --- | --- | --- |
+| משחקים | `/games` | פתיחת תפריט המשחקים |
+| פתיחה | `/welcome` | הצגת הודעת הפתיחה עם התמונה |
+| ערבוב אותיות | `/words` | שלוש מילים בעברית, שני ניסיונות לכל מילה |
+| חשבון מהיר | `/math` | שלושה תרגילי חיבור, חיסור וכפל |
+| ניחוש המספר | `/guess` | שישה ניסיונות למצוא מספר בין 1 ל־50 |
+| עזרה | `/help` | הוראות המשחק |
+| עצירה | `/stop` | סיום המשחק הנוכחי |
+| פרטיות | `/privacy` | מידע על שמירת נתונים |
+
+## הפעלה
+
+דרושה גרסה 22 ומעלה של Node.js. אין צורך בהתקנת חבילות נוספות.
+
+1. הגדירו את `BOT_TOKEN` בסביבת ההרצה בלבד. אין להעלות את האסימון למאגר.
+2. הפעילו תהליך יחיד באמצעות `npm start`. ודאו שאין תהליך אחר או חיבור פעיל מסוג webhook עבור אותו בוט.
+3. ברירת המחדל נשמרת בקובץ `.data/mode`. כדי לשמור אותה גם לאחר פריסה מחדש, הגדירו את `MODE_FILE` כנתיב לקובץ באחסון קבוע עם הרשאות כתיבה. התקדמות במשחקים נשמרת בזיכרון בלבד.
+4. כדי להשתמש בתמונה המצורפת השאירו את `WELCOME_IMAGE_URL` ריק. כתובת חלופית מקבלת עדיפות. אם טלגרם דוחה את התמונה, הטקסט וכפתור הקשר נשלחים בלעדיה.
+5. להרצת הבדיקות המקומיות השתמשו בפקודה `npm test`.
+
+בהפעלה הבוט מעדכן את תיאורי הפקודות לעברית. שם הבוט, פרטי הפרופיל ותמונת הפרופיל נשארים ללא שינוי.
