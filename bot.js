@@ -4,6 +4,32 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createHandler } = require('./modes');
 const { games } = require('./games');
+const ABOUT = 'שלושה משחקים בעברית: ערבוב אותיות, חשבון מהיר וניחוש המספר. הקלידו ״משחקים״ כדי לשחק.';
+const DESCRIPTION = `איזה משחק תרצו לשחק?
+
+ערבוב אותיות — פענחו שלוש מילים בעזרת רמזים.
+חשבון מהיר — פתרו תרגילי חיבור, חיסור וכפל.
+ניחוש המספר — מצאו מספר בין 1 ל־50 בשישה ניסיונות.
+
+לחצו על ״התחלה״ והקלידו ״משחקים״ כדי לבחור משחק. את התשובות מקלידים בשיחה.
+
+בהודעת הפתיחה עשויה להופיע גם הצעה לקנייה עם קישור להזמנות.`;
+
+async function syncProfile(api) {
+  // Omit language_code so dedicated translations stay untouched.
+  for (const [field, suffix, value] of [
+    ['short_description', 'ShortDescription', ABOUT],
+    ['description', 'Description', DESCRIPTION],
+  ]) {
+    try {
+      const current = await api('getMy' + suffix, {});
+      if (current[field] !== value) await api('setMy' + suffix, { [field]: value });
+    } catch (error) {
+      console.warn('Could not refresh default profile field.', field, error.code);
+    }
+  }
+}
+
 const COMMANDS = Object.entries({
   start: 'התחלה', games: 'תפריט המשחקים', welcome: 'הודעת הפתיחה', ...games,
   help: 'הוראות המשחק', stop: 'סיום המשחק', privacy: 'פרטיות ושמירת נתונים',
@@ -101,6 +127,7 @@ const handleUpdate = makeBot();
 async function run(api = telegram) {
   const handle = makeBot({ modeFile: process.env.MODE_FILE?.trim() || '.data/mode' });
   if (!process.env.BOT_TOKEN?.trim()) throw new Error('Set BOT_TOKEN before starting.');
+  await syncProfile(api);
   try {
     await api('setMyCommands', { commands: COMMANDS });
   } catch (error) {
@@ -141,4 +168,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handleUpdate, makeBot, run };
+module.exports = { handleUpdate, makeBot, run, syncProfile };

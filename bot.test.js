@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { handleUpdate, run } = require('./bot');
+const { handleUpdate, run, syncProfile } = require('./bot');
 
 const start = { update_id: 100, message: { chat: { type: 'private', id: 42 }, text: '/start' } };
 const url = 'https://t.me/hamama1283';
@@ -47,6 +47,29 @@ test('ignores group chats, unrelated commands and non-message updates', async ()
   }
 });
 
+test('default Hebrew game profile is updated once without touching localized fields or the name', async () => {
+  const profile = { short_description: '', description: '' };
+  const calls = [];
+  async function api(method, body) {
+    calls.push([method, body]);
+    if (method.startsWith('get')) return { ...profile };
+    Object.assign(profile, body);
+    return true;
+  }
+  await syncProfile(api);
+  await syncProfile(api);
+  assert.deepEqual(calls.filter(([method]) => method.startsWith('set')), [
+    ['setMyShortDescription', { short_description: profile.short_description }],
+    ['setMyDescription', { description: profile.description }],
+  ]);
+  assert.ok(calls.every(([, body]) => !('language_code' in body)));
+  assert.ok(profile.short_description.length <= 120 && profile.description.length <= 512);
+  for (const field of Object.values(profile)) {
+    for (const game of Object.values(require('./games').games)) assert.ok(field.includes(game));
+    assert.ok(field.includes('״משחקים״'));
+  }
+});
+
 test('polling advances past a blocked user and delivers the next greeting', async t => {
   const oldToken = process.env.BOT_TOKEN;
   process.env.BOT_TOKEN = 'dummy';
@@ -56,6 +79,10 @@ test('polling advances past a blocked user and delivers the next greeting', asyn
   });
   const calls = [];
   await assert.rejects(run(async (method, body) => {
+    if (method === 'getMyShortDescription' || method === 'getMyDescription') {
+      calls.push([method]);
+      throw Object.assign(new Error(), { code: 429 });
+    }
     if (method === 'setMyCommands') {
       calls.push([method, body.commands.every(item => /^[א-ת ]+$/.test(item.description) && item.command !== 'admin')]);
       return true;
@@ -71,7 +98,7 @@ test('polling advances past a blocked user and delivers the next greeting', asyn
     if (body.chat_id === 42) throw Object.assign(new Error(), { code: 403 });
     return { message_id: 1000 };
   }), /another running worker/);
-  assert.deepEqual(calls, [['setMyCommands', true], ['getUpdates', 0], ['sendMessage', 42], ['sendMessage', 43], ['sendPhoto', 43], ['deleteMessage', 43], ['getUpdates', 102]]);
+  assert.deepEqual(calls, [['getMyShortDescription'], ['getMyDescription'], ['setMyCommands', true], ['getUpdates', 0], ['sendMessage', 42], ['sendMessage', 43], ['sendPhoto', 43], ['deleteMessage', 43], ['getUpdates', 102]]);
 });
 
 test('uploads the bundled JPEG with caption and contact button in the same request', async t => {
