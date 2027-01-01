@@ -104,11 +104,23 @@ function createHandler({ adminDigest = ADMIN_DIGEST, modeFile, welcome, now = Da
     const gameLink = start && Object.hasOwn(games, param);
     const gameMenu = command === '/games' || text === 'משחקים';
     const showWelcome = command === '/welcome' || text === 'פתיחה';
+    // Send controls separately so they coexist with either the game keyboard
+    // or the photo's contact link. Never attach controls to a public message.
+    async function showAdminPanel() {
+      if (!isAdmin(message.from, message.chat, adminDigest)) return;
+      try {
+        await send({ ...panel(), disable_notification: true });
+      } catch (error) {
+        // The main screen has already been delivered. Avoid replaying it.
+        console.warn('Could not send admin panel. Use /admin to reopen it.', error.code);
+      }
+    }
     const session = sessions.get(chat_id);
     const state = session?.expires > timestamp ? session.state : undefined;
     if (showWelcome || (start && !gameLink && mode === 'welcome')) {
       sessions.delete(chat_id);
-      return welcome(message, api, photo);
+      await welcome(message, api, photo);
+      return showAdminPanel();
     }
     const gameInput = gameLink ? '/' + param : text;
     const known = Object.entries(games).some(([key, name]) => command === '/' + key || text === name)
@@ -118,6 +130,7 @@ function createHandler({ adminDigest = ADMIN_DIGEST, modeFile, welcome, now = Da
     await send({ text: result.text, reply_markup: keyboard });
     if (result.state) sessions.set(chat_id, { state: result.state, expires: timestamp + lifetime });
     else sessions.delete(chat_id);
+    if (start || gameMenu) await showAdminPanel();
   };
 }
 

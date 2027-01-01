@@ -58,6 +58,34 @@ test('only the configured private user can access the panel and choose the share
   assert.equal(welcome[1].method, 'sendPhoto');
 });
 
+test('only the admin gets an automatic panel after either screen, never after game answers', async () => {
+  const send = client();
+  const panels = calls => calls.filter(call =>
+    call.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data));
+  const [manual] = await send(msg(admin, '/admin'));
+  for (const mode of ['welcome', 'games']) {
+    await send(click(admin, 'mode:' + mode));
+    for (const command of ['/start', 'התחלה', '/start promo', '/games', '/welcome', 'משחקים', 'פתיחה']) {
+      const own = await send(msg(admin, command));
+      const other = await send(msg(27, command));
+      assert.equal(panels(own).length, 1);
+      assert.deepEqual(own.at(-1).reply_markup, manual.reply_markup);
+      assert.equal(own.at(-1).chat_id, admin);
+      assert.equal(own.at(-1).disable_notification, true);
+      assert.equal(panels(other).length, 0);
+      assert.deepEqual(own.slice(0, -1).map(c => c.method), other.map(c => c.method));
+    }
+    assert.equal(panels(await send(msg(admin, 'חשבון מהיר'))).length, 0);
+    assert.equal(panels(await send(msg(admin, '12'))).length, 0);
+  }
+  const group = msg(admin, '/start');
+  group.message.chat.type = 'group';
+  assert.deepEqual(await send(group), []);
+  const mismatch = msg(admin, '/start');
+  mismatch.message.chat.id = 27;
+  assert.equal(panels(await send(mismatch)).length, 0);
+});
+
 test('saved screen survives restarting, storage errors keep the previous choice', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hamama-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
